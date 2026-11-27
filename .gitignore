@@ -1,0 +1,23 @@
+# colcon
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# editors (VS Code Local History etc.)
+.history/
+.vscode/
+.idea/
+
+# runtime output and recorded data
+frontier_maps/
+rosbag/
+data/
+*.mcap
+*.db3
+PROBLEMS.md

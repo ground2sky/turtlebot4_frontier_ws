@@ -1,0 +1,8 @@
+.venv
+.history
+__pycache__
+.python-version
+todo
+*.json
+*.env
+*.db
