@@ -21,6 +21,7 @@ from pathlib import Path
 import sys
 
 import map_storage
+import maze_world
 import numpy as np
 import pygame
 from scipy import ndimage
@@ -65,16 +66,17 @@ def disk(radius_cells):
     return xx * xx + yy * yy <= radius_cells * radius_cells
 
 
-def analyse(grid, robot, use_costmap, gain_weight, pinned):
+def analyse(grid, robot, use_costmap, gain_weight, pinned, origin=(0.0, 0.0)):
     """Run the node's frontier selection on the editor grid (editor row 0 = top)."""
     h, w = grid.shape
     ros = np.flipud(grid)                        # ROS grid: row 0 = bottom
     gm = OccupancyGridMap({
         'info': {'width': w, 'height': h, 'resolution': RESOLUTION,
-                 'origin': {'position': {'x': 0.0, 'y': 0.0}}},
+                 'origin': {'position': {'x': origin[0], 'y': origin[1]}}},
         'data': ros.ravel()})
     col, row = robot
-    rx, ry = (col + 0.5) * RESOLUTION, (h - 1 - row + 0.5) * RESOLUTION
+    rx = origin[0] + (col + 0.5) * RESOLUTION
+    ry = origin[1] + (h - 1 - row + 0.5) * RESOLUTION
     rs = RobotState({'pose': {'position': {'x': rx, 'y': ry}}}, gm)
 
     blocked = None
@@ -222,7 +224,7 @@ class Sandbox:
         self.mono = pygame.font.SysFont('monospace', 14)
         self.view_w = WIDTH - SIDEBAR_W
 
-        self.new_map(120, 100)
+        self.load_maze()
         self.tool = FREE
         self.brush = 3
         self.use_costmap = True
@@ -234,6 +236,16 @@ class Sandbox:
         self.buttons = {}
 
     # --- map ---
+    def load_maze(self):
+        """Open the TB4 'maze' world (20 x 20 m), half explored by a simulated LiDAR."""
+        grid, robot = maze_world.demo_grid(RESOLUTION, UNKNOWN, FREE, OCCUPIED)
+        self.new_map(grid.shape[1], grid.shape[0], 'maze (TB4 world)')
+        self.grid, self.robot, self.origin = grid, robot, maze_world.ORIGIN
+        rows, cols = np.nonzero(grid != UNKNOWN)  # zoom in on the explored part, centred
+        self.cell = 3
+        self.off = [self.view_w // 2 - (cols.min() + cols.max()) // 2 * self.cell,
+                    HEIGHT // 2 - (rows.min() + rows.max()) // 2 * self.cell]
+
     def new_map(self, cols, rows, name=None):
         self.grid = np.full((rows, cols), UNKNOWN, np.int8)
         self.robot = (cols // 2, rows // 2)
@@ -241,6 +253,7 @@ class Sandbox:
         c, w = self.robot
         self.grid[max(w - r, 0):w + r, max(c - r, 0):c + r] = FREE
         self.name = name
+        self.origin = (0.0, 0.0)
         self.cell = max(MIN_CELL, min(MAX_CELL, min(self.view_w // cols, HEIGHT // rows)))
         self.off = [10, 10]
         self.pinned = None
@@ -251,8 +264,8 @@ class Sandbox:
 
     def world_to_screen(self, wx, wy):
         h = self.grid.shape[0]
-        return (self.off[0] + wx / RESOLUTION * self.cell,
-                self.off[1] + (h - wy / RESOLUTION) * self.cell)
+        return (self.off[0] + (wx - self.origin[0]) / RESOLUTION * self.cell,
+                self.off[1] + (h - (wy - self.origin[1]) / RESOLUTION) * self.cell)
 
     def paint(self, pos):
         col, row = self.to_cell(pos)
@@ -275,10 +288,12 @@ class Sandbox:
         if key in (UNKNOWN, FREE, OCCUPIED, ROBOT_TOOL):
             self.tool = key
         elif key == 'new':
-            cols = prompt_text(self.screen, 'New map', f'Columns ({RESOLUTION} m each):', '120', True)
-            rows = cols and prompt_text(self.screen, 'New map', 'Rows:', '100', True)
+            cols = prompt_text(self.screen, 'New map', f'Columns ({RESOLUTION} m each):', '400', True)
+            rows = cols and prompt_text(self.screen, 'New map', 'Rows:', '400', True)
             if rows:
                 self.new_map(int(cols), int(rows))
+        elif key == 'maze':
+            self.load_maze()
         elif key == 'save':
             name = prompt_text(self.screen, 'Save map', 'Map name:', self.name or '')
             if name:
@@ -400,10 +415,12 @@ class Sandbox:
                 x, y = self.world_to_screen(*res['best']['world'])
                 pygame.draw.circle(self.screen, C_BEST, (x, y), max(11, cs * 1.5), 3)
                 pygame.draw.circle(self.screen, C_BEST, (x, y), GAIN_RADIUS * px_per_m, 1)
+                self.circle_label(f'gain area {GAIN_RADIUS} m', x, y, GAIN_RADIUS * px_per_m, C_BEST)
             if res['check']:
                 x, y = self.world_to_screen(*res['check']['goal'])
                 color = C_KEEP if res['check']['keep'] else C_CANCEL
                 pygame.draw.circle(self.screen, color, (x, y), CHECK_RADIUS * px_per_m, 2)
+                self.circle_label(f'goal check {CHECK_RADIUS} m', x, y, CHECK_RADIUS * px_per_m, color)
                 if self.pinned:
                     pygame.draw.line(self.screen, color, (x - 8, y - 8), (x + 8, y + 8), 3)
                     pygame.draw.line(self.screen, color, (x - 8, y + 8), (x + 8, y - 8), 3)
@@ -412,6 +429,13 @@ class Sandbox:
         center = (self.off[0] + (col + 0.5) * cs, self.off[1] + (row + 0.5) * cs)
         pygame.draw.circle(self.screen, C_ROBOT, center, max(4, ROBOT_RADIUS * px_per_m))
         pygame.draw.circle(self.screen, (0, 0, 0), center, max(4, ROBOT_RADIUS * px_per_m), 1)
+
+    def circle_label(self, s, x, y, radius, color):
+        """Write s just above the top of a circle, on a dark box so it reads on any cell."""
+        surf = self.small.render(s, True, color)
+        rect = surf.get_rect(midbottom=(x, y - radius - 2))
+        pygame.draw.rect(self.screen, (20, 20, 20), rect.inflate(6, 2))
+        self.screen.blit(surf, rect)
 
     def button(self, key, rect, label, color=(60, 60, 60), text_color=(240, 240, 240),
                selected=False):
@@ -447,13 +471,13 @@ class Sandbox:
 
         self.text('MAP', x, y, font=self.font)
         y += 24
-        acts = [('new', 'New'), ('save', 'Save'), ('load', 'Load'), ('delete', 'Delete'),
+        acts = [('maze', 'Maze world'), ('new', 'New empty'), ('save', 'Save'), ('load', 'Load'), ('delete', 'Delete'),
                 ('costmap', f"Costmap: {'ON' if self.use_costmap else 'OFF'}  (C)"),
                 ('pin', f"{'Unpin' if self.pinned else 'Pin'} goal  (P)")]
         for i, (key, label) in enumerate(acts):
             rect = pygame.Rect(x + (i % 2) * (bw + 10), y + (i // 2) * 32, bw, 26)
             self.button(key, rect, label)
-        y += 104
+        y += 136
         pygame.draw.line(self.screen, LINE, (x, y), (sx + SIDEBAR_W - 15, y))
         y += 10
 
@@ -519,7 +543,7 @@ class Sandbox:
                     return
             if self.dirty:
                 self.res = analyse(self.grid, self.robot, self.use_costmap,
-                                   self.gain_weight, self.pinned)
+                                   self.gain_weight, self.pinned, self.origin)
                 self.dirty = False
             self.screen.fill(BG)
             self.screen.set_clip(pygame.Rect(0, 0, self.view_w, HEIGHT))

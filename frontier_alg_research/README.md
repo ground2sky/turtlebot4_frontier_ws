@@ -8,6 +8,14 @@ instead of keeping a copy, so it always shows the current logic.
 uv run main.py
 ```
 
+It opens with the TurtleBot 4 **maze** world (20 x 20 m, walls from `maze.sdf`, coordinates as in RViz),
+half explored by a simulated LiDAR from a few poses (`maze_world.py`). From the robot's pose the
+nearest frontier is a small pocket, while the 3:2 score picks a larger one, so the two rings differ.
+`Maze world` reloads it, `New empty` starts a blank map.
+
+The two circles around the chosen goal: the thin magenta one (2.5 m) is the area whose unknown cells
+count as the goal's gain; the green/red one (1 m) is the goal check done while driving.
+
 What you see:
 
 - **pink**: free cells inside the inflated zone (robot radius 0.19 m), like the Nav2 costmap's cost >= 99
