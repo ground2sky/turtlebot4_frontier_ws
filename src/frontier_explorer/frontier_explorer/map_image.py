@@ -1,5 +1,5 @@
 """
-Render an OccupancyGrid (plus robot, start, trajectory, failed goals) to a PNG.
+Render an OccupancyGrid (plus robot, start, trajectory, goals, frontiers) to a PNG.
 
 Pure numpy + Pillow, no ROS imports, so it can be tested on its own.
 """
@@ -14,10 +14,16 @@ TRAJECTORY = (0, 110, 255)
 START = (0, 170, 60)
 ROBOT = (220, 30, 30)
 FAILED = (200, 0, 200)
+# same colours as the RViz markers (markers.py)
+FRONTIER = (0, 230, 255)
+REJECTED = (150, 150, 150)
+CANDIDATE_GOAL = (255, 215, 0)
+GOAL = {'frontier': (255, 0, 255), 'home': (0, 255, 50)}
 
 
 def save_map_png(path, grid, resolution, origin, robot=None, start=None,
-                 trajectory=(), failed_goals=(), target_px=900):
+                 trajectory=(), failed_goals=(), frontier_cells=(), rejected_cells=(),
+                 candidate_goals=(), goal=None, target_px=900):
     """
     Save the map with overlays as a PNG and return its path.
 
@@ -29,6 +35,9 @@ def save_map_png(path, grid, resolution, origin, robot=None, start=None,
     start        : (x, y) or None
     trajectory   : iterable of (x, y)
     failed_goals : iterable of (x, y)
+    frontier_cells, rejected_cells : iterables of (x, y) cell centres (candidate / rejected)
+    candidate_goals : iterable of (x, y), goal point of each candidate frontier
+    goal         : (x, y, kind) of the current goal ('frontier' or 'home'), or None
     target_px    : the longer image side is scaled up to roughly this many pixels
     """
     from PIL import Image, ImageDraw  # ImportError here means Pillow is missing
@@ -64,10 +73,28 @@ def save_map_png(path, grid, resolution, origin, robot=None, start=None,
     def radius_px(metres, minimum=3):
         return max(minimum, metres / resolution * scale)
 
-    # trajectory (under everything else)
+    # frontier cells (under everything else), one map cell each
+    half = scale / 2
+    for cells, colour in ((rejected_cells, REJECTED), (frontier_cells, FRONTIER)):
+        for x, y in cells:
+            cx, cy = px(x, y)
+            draw.rectangle([cx - half, cy - half, cx + half, cy + half], fill=colour)
+
     pts = [px(x, y) for x, y in trajectory]
     if len(pts) > 1:
         draw.line(pts, fill=TRAJECTORY, width=max(2, scale // 2))
+
+    for gx, gy in candidate_goals:
+        cx, cy = px(gx, gy)
+        r = radius_px(0.075)
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=CANDIDATE_GOAL, outline=(0, 0, 0))
+
+    if goal is not None:
+        gx, gy, kind = goal
+        cx, cy = px(gx, gy)
+        r = radius_px(0.125, minimum=4)
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r],
+                     fill=GOAL.get(kind, GOAL['frontier']), outline=(0, 0, 0), width=2)
 
     # failed / blacklisted goals as crosses
     for gx, gy in failed_goals:

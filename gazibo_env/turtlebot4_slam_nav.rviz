@@ -7,6 +7,7 @@ Panels:
         - /Laser Scan1
         - /Robot Footprint1
         - /Image1
+        - /MarkerArray1
       Splitter Ratio: 0.5
     Tree Height: 762
   - Class: rviz_common/Tool Properties
@@ -493,6 +494,18 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /goal_pose
       Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Explorer
+      Namespaces:
+        {}
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /explorer/markers
+      Value: true
     - Class: rviz_default_plugins/Image
       Enabled: false
       Max Value: 1
@@ -569,6 +582,18 @@ Visualization Manager:
       Use Fixed Frame: true
       Use rainbow: true
       Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: MarkerArray
+      Namespaces:
+        {}
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /explorer/markers
+      Value: true
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48
@@ -613,7 +638,7 @@ Visualization Manager:
   Value: true
   Views:
     Current:
-      Angle: 0.17999981343746185
+      Angle: 1.359999418258667
       Class: rviz_default_plugins/TopDownOrtho
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
@@ -623,7 +648,7 @@ Visualization Manager:
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Scale: -70.34747314453125
+      Scale: -69.06527709960938
       Target Frame: base_link
       Value: TopDownOrtho (rviz_default_plugins)
       X: 0

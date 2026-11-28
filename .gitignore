@@ -15,6 +15,7 @@ __pycache__/
 .idea/
 
 # runtime output and recorded data
+tb4_worlds/
 frontier_maps/
 rosbag/
 data/
